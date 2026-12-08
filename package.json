@@ -1,0 +1,15 @@
+{
+  "name": "smart-grocery-inventory-manager",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Smart Grocery List & Inventory Manager for households, hostels, and small cafés",
+  "scripts": {
+    "db:up": "docker compose up -d postgres",
+    "db:down": "docker compose down",
+    "backend:dev": "npm --prefix backend run start:dev",
+    "backend:build": "npm --prefix backend run build",
+    "backend:test": "npm --prefix backend test",
+    "frontend:dev": "npm --prefix frontend run dev",
+    "frontend:build": "npm --prefix frontend run build"
+  }
+}

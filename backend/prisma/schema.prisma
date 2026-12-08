@@ -1,0 +1,295 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum HouseholdType {
+  HOUSEHOLD
+  HOSTEL
+  CAFE
+}
+
+enum MemberRole {
+  OWNER
+  ADMIN
+  MEMBER
+}
+
+enum ItemCategory {
+  PRODUCE
+  DAIRY
+  GRAINS
+  PROTEIN
+  BEVERAGES
+  SPICES
+  SNACKS
+  FROZEN
+  CLEANING
+  OTHER
+}
+
+enum UnitType {
+  KG
+  G
+  L
+  ML
+  PCS
+  PACK
+  BOX
+  BOTTLE
+  DOZEN
+  CUP
+}
+
+enum LotStatus {
+  ACTIVE
+  CONSUMED
+  EXPIRED
+  DISCARDED
+}
+
+enum GroceryListStatus {
+  ACTIVE
+  COMPLETED
+  ARCHIVED
+}
+
+enum NotificationType {
+  LOW_STOCK
+  EXPIRING_SOON
+  EXPIRED
+  RESTOCK_SUGGESTION
+  SYSTEM
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String
+  avatarUrl    String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  memberships       HouseholdMember[]
+  createdLists      GroceryList[]      @relation("ListCreator")
+  consumptionEvents ConsumptionEvent[]
+  notifications     Notification[]
+
+  @@index([email])
+}
+
+model Household {
+  id              String        @id @default(cuid())
+  name            String
+  type            HouseholdType @default(HOUSEHOLD)
+  inviteCode      String        @unique
+  currency        String        @default("USD")
+  expiryAlertDays Int           @default(5)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  members           HouseholdMember[]
+  items             Item[]
+  inventoryLots     InventoryLot[]
+  groceryLists      GroceryList[]
+  recipes           Recipe[]
+  priceHistories    PriceHistory[]
+  consumptionEvents ConsumptionEvent[]
+  notifications     Notification[]
+}
+
+model HouseholdMember {
+  id          String     @id @default(cuid())
+  householdId String
+  userId      String
+  role        MemberRole @default(MEMBER)
+  joinedAt    DateTime   @default(now())
+
+  household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([householdId, userId])
+  @@index([userId])
+}
+
+model Item {
+  id                   String       @id @default(cuid())
+  householdId          String
+  name                 String
+  category             ItemCategory @default(OTHER)
+  defaultUnit          UnitType     @default(PCS)
+  minThreshold         Decimal      @default(1) @db.Decimal(12, 3)
+  targetQuantity       Decimal      @default(2) @db.Decimal(12, 3)
+  defaultShelfLifeDays Int?
+  barcode              String?
+  notes                String?
+  createdAt            DateTime     @default(now())
+  updatedAt            DateTime     @updatedAt
+
+  household         Household          @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  inventoryLots     InventoryLot[]
+  groceryEntries    GroceryEntry[]
+  recipeIngredients RecipeIngredient[]
+  priceHistories    PriceHistory[]
+  consumptionEvents ConsumptionEvent[]
+
+  @@unique([householdId, name])
+  @@index([householdId, category])
+}
+
+model InventoryLot {
+  id              String    @id @default(cuid())
+  householdId     String
+  itemId          String
+  quantity        Decimal   @db.Decimal(12, 3)
+  initialQuantity Decimal   @db.Decimal(12, 3)
+  unit            UnitType
+  unitPrice       Decimal?  @db.Decimal(10, 2)
+  storageLocation String    @default("Pantry")
+  purchasedAt     DateTime  @default(now())
+  expiresAt       DateTime?
+  status          LotStatus @default(ACTIVE)
+  notes           String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  household         Household          @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  item              Item               @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  consumptionEvents ConsumptionEvent[]
+
+  @@index([householdId, status])
+  @@index([householdId, expiresAt])
+  @@index([itemId])
+}
+
+model GroceryList {
+  id           String            @id @default(cuid())
+  householdId  String
+  createdById  String?
+  title        String
+  status       GroceryListStatus @default(ACTIVE)
+  notes        String?
+  scheduledFor DateTime?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  household Household      @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  createdBy User?          @relation("ListCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  entries   GroceryEntry[]
+
+  @@index([householdId, status])
+}
+
+model GroceryEntry {
+  id               String       @id @default(cuid())
+  groceryListId    String
+  itemId           String?
+  name             String
+  category         ItemCategory @default(OTHER)
+  quantity         Decimal      @db.Decimal(12, 3)
+  unit             UnitType     @default(PCS)
+  estimatedPrice   Decimal?     @db.Decimal(10, 2)
+  actualPrice      Decimal?     @db.Decimal(10, 2)
+  isPurchased      Boolean      @default(false)
+  purchasedAt      DateTime?
+  addedToInventory Boolean      @default(false)
+  isAutoSuggested  Boolean      @default(false)
+  notes            String?
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  groceryList GroceryList @relation(fields: [groceryListId], references: [id], onDelete: Cascade)
+  item        Item?       @relation(fields: [itemId], references: [id], onDelete: SetNull)
+
+  @@index([groceryListId, isPurchased])
+  @@index([itemId])
+}
+
+model Recipe {
+  id          String   @id @default(cuid())
+  householdId String
+  name        String
+  description String?
+  servings    Int      @default(2)
+  prepMinutes Int?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  household   Household          @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  ingredients RecipeIngredient[]
+
+  @@index([householdId])
+}
+
+model RecipeIngredient {
+  id             String   @id @default(cuid())
+  recipeId       String
+  itemId         String?
+  ingredientName String
+  quantity       Decimal  @db.Decimal(12, 3)
+  unit           UnitType @default(PCS)
+
+  recipe Recipe @relation(fields: [recipeId], references: [id], onDelete: Cascade)
+  item   Item?  @relation(fields: [itemId], references: [id], onDelete: SetNull)
+
+  @@index([recipeId])
+  @@index([itemId])
+}
+
+model PriceHistory {
+  id          String   @id @default(cuid())
+  householdId String
+  itemId      String
+  price       Decimal  @db.Decimal(10, 2)
+  quantity    Decimal  @default(1) @db.Decimal(12, 3)
+  unit        UnitType @default(PCS)
+  storeName   String?
+  recordedAt  DateTime @default(now())
+
+  household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  item      Item      @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@index([householdId, itemId, recordedAt])
+}
+
+model ConsumptionEvent {
+  id             String   @id @default(cuid())
+  householdId    String
+  itemId         String
+  inventoryLotId String?
+  userId         String?
+  quantity       Decimal  @db.Decimal(12, 3)
+  unit           UnitType
+  reason         String   @default("USED")
+  consumedAt     DateTime @default(now())
+
+  household    Household     @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  item         Item          @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  inventoryLot InventoryLot? @relation(fields: [inventoryLotId], references: [id], onDelete: SetNull)
+  user         User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([householdId, itemId, consumedAt])
+}
+
+model Notification {
+  id            String           @id @default(cuid())
+  householdId   String
+  userId        String?
+  type          NotificationType
+  title         String
+  message       String
+  relatedItemId String?
+  isRead        Boolean          @default(false)
+  createdAt     DateTime         @default(now())
+
+  household Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  user      User?     @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([householdId, isRead, createdAt])
+  @@index([userId, isRead])
+}
